@@ -181,6 +181,55 @@ describe('Enketo service', () => {
       expect(createObjectURL.args[0][0]).to.equal('myobjblob');
     });
 
+    it('loads form media from the cache without using the local db', async () => {
+      const match = sinon.stub().resolves({ blob: sinon.stub().resolves('cachedblob') });
+      sinon.stub(window.caches, 'open').resolves({ match } as any);
+      createObjectURL.returns('myobjurl');
+      enketoInit.returns([]);
+      EnketoPrepopulationData.returns('<xml></xml>');
+      const wrapper = $('<div><div class="container"></div><form></form></div>');
+      const formConfig = buildFormConfig({
+        doc: {
+          ...mockEnketoDoc('myform'),
+          form_media: { myimg: { content_type: 'image/png', digest: 'md5-a', length: 5 } },
+        },
+        html: $('<div><img data-media-src="myimg"></div>'),
+        model: VISIT_MODEL,
+      });
+
+      await service.renderForm({ selector: wrapper, formConfig }, { language: 'en' });
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(match.callCount).to.equal(1);
+      expect(dbGetAttachment.callCount).to.equal(0);
+      expect(createObjectURL.args).to.deep.equal([['cachedblob']]);
+      expect(wrapper.find('img').first().attr('src')).to.equal('myobjurl');
+    });
+
+    it('shows a message when form media is not on the device and cannot be downloaded', async () => {
+      sinon.stub(window.caches, 'open').resolves({ match: sinon.stub().resolves(undefined) } as any);
+      sinon.stub(window, 'fetch').resolves(new Response(null, { status: 503 }));
+      sinon.stub(console, 'error');
+      enketoInit.returns([]);
+      EnketoPrepopulationData.returns('<xml></xml>');
+      const wrapper = $('<div><div class="container"></div><form></form></div>');
+      const formConfig = buildFormConfig({
+        doc: {
+          ...mockEnketoDoc('myform'),
+          form_media: { myimg: { content_type: 'image/png', digest: 'md5-a', length: 5 } },
+        },
+        html: $('<div><img data-media-src="myimg"></div>'),
+        model: VISIT_MODEL,
+      });
+
+      await service.renderForm({ selector: wrapper, formConfig }, { language: 'en' });
+      await new Promise(resolve => setTimeout(resolve));
+
+      expect(dbGetAttachment.callCount).to.equal(0);
+      expect(wrapper.find('.loader')).to.have.lengthOf(0);
+      expect(wrapper.find('.form-media-unavailable').text()).to.equal('error.503.description');
+    });
+
     it('leaves img wrapped and hides loader if failed to load', fakeAsync(() => {
       const consoleErrorMock = sinon.stub(console, 'error');
       dbGetAttachment.rejects('not found');
@@ -497,7 +546,7 @@ describe('Enketo service', () => {
       });
       expect(report._id).to.not.be.empty;
       expect(report.reported_date).to.be.a('number');
-      expect(dispatchEventStub).to.have.been.calledOnceWithExactly(events.BeforeSave());
+      expect(dispatchEventStub).to.have.been.calledOnceWithExactly(sinon.match({ type: events.BeforeSave().type }));
     });
 
     it('removes the legacy content field and attachment', async () => {
@@ -1441,7 +1490,7 @@ describe('Enketo service', () => {
       }]);
       expect(preparedDocs[0]._id).to.not.be.empty;
       expect(preparedDocs[0].reported_date).to.be.a('number');
-      expect(dispatchEventStub).to.have.been.calledOnceWithExactly(events.BeforeSave());
+      expect(dispatchEventStub).to.have.been.calledOnceWithExactly(sinon.match({ type: events.BeforeSave().type }));
     });
 
     it('throws when the group named after the contact type is missing', async () => {

@@ -21,14 +21,14 @@ env:
   TAG: ${{ (github.ref_type == 'tag' && github.ref_name) || '' }}
   BRANCH: ${{ github.head_ref || github.ref_name }}
   BUILD_NUMBER: ${{ github.run_id }}
-  NODE_VERSION: '22.15'
+  NODE_VERSION: '22.23.4'
   AFRICAS_TALKING_SANDBOX_API_KEY: ${{ secrets.AFRICAS_TALKING_SANDBOX_API_KEY }}
 
 jobs:
 
   build:
     name: Compile the app
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -130,7 +130,7 @@ jobs:
 
   test-cht-form:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
@@ -153,7 +153,7 @@ jobs:
   tests-k3d:
     needs: build
     name: ${{ matrix.cmd }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -246,7 +246,7 @@ jobs:
   translations:
     needs: build
     name: Lint translations
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     strategy:
@@ -265,7 +265,7 @@ jobs:
   build-generated-docs:
     needs: build
     name: Build generated docs
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -298,7 +298,7 @@ jobs:
   tests:
     needs: build
     name: ${{ matrix.cmd }}-${{ matrix.suite || '' }}${{ matrix.chrome-version == '107' && '-minimum-browser' || '' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -392,26 +392,11 @@ jobs:
       run:  npm install -g cht-conf
     - run: npm ci
 
-    - name: Cache Chrome 107 Installer
-      if: ${{ matrix.chrome-version == '107' }}
-      id: cache-chrome
+    - name: Cache test browsers
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
       with:
-        path: /tmp/chrome107
-        key: chrome107-${{ runner.os }}-107.0.5304.87
-        restore-keys: |
-          chrome107-${{ runner.os }}-
-          chrome107-
-    - name: Download Chrome 107
-      if: ${{ matrix.chrome-version == '107' && steps.cache-chrome.outputs.cache-hit != 'true' }}
-      run: |
-        mkdir -p /tmp/chrome107
-        wget -O "/tmp/chrome107/google-chrome-stable_current_amd64.deb" https://mirror.cs.uchicago.edu/google-chrome/pool/main/g/google-chrome-stable/google-chrome-stable_107.0.5304.87-1_amd64.deb
-    - name: Install Chrome 107
-      if: ${{ matrix.chrome-version == '107' }}
-      run: |
-        sudo dpkg -i "/tmp/chrome107/google-chrome-stable_current_amd64.deb"
-        npm install chromedriver@^107.0.3
+        path: ~/.cache/cht-wdio-browsers
+        key: wdio-browsers-${{ runner.os }}-${{ matrix.chrome-version }}-${{ hashFiles('tests/utils/browsers.js') }}
     - name: Run tests ${{ matrix.cmd }}-${{ matrix.suite }} on Chrome ${{ matrix.chrome-version }}
       run: npm run ${{ matrix.cmd }} -- --suite=${{ matrix.suite }}
 
@@ -433,7 +418,7 @@ jobs:
   publish:
     needs: [tests, config-tests, test-cht-form, build-generated-docs]
     name: Publish branch build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -505,7 +490,7 @@ jobs:
   upgrade:
     needs: [publish]
     name: Upgrade from ${{ matrix.version }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
